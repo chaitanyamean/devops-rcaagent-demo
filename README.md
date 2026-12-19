@@ -56,7 +56,7 @@ right direction.
 
 We welcome any vendor to fork the project to demonstrate their services and
 adding a link below. The community is committed to maintaining the project and
-keeping it up to date for you.
+keeping it up to date for you information.
 
 |                           |                |                                  |
 |---------------------------|----------------|----------------------------------|
