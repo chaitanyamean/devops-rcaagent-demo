@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OTel Demo - EKS Architecture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; padding: 20px; }
+  h1 { text-align: center; font-size: 1.4rem; margin-bottom: 6px; color: #93c5fd; letter-spacing: 1px; }
+  .subtitle { text-align: center; font-size: 0.75rem; color: #64748b; margin-bottom: 20px; }
+
+  .internet { display: flex; justify-content: center; margin-bottom: 8px; }
+  .internet-box { background: #1e293b; border: 2px dashed #475569; border-radius: 10px; padding: 8px 24px; font-size: 0.75rem; color: #94a3b8; display: flex; align-items: center; gap: 6px; }
+
+  .arrow-down { text-align: center; font-size: 1.2rem; color: #3b82f6; margin: 4px 0; }
+  .arrow-label { text-align: center; font-size: 0.6rem; color: #64748b; margin-top: -4px; margin-bottom: 4px; }
+
+  .aws-region { border: 2px solid #f59e0b; border-radius: 14px; padding: 14px; margin-bottom: 10px; position: relative; }
+  .aws-region-label { position: absolute; top: -11px; left: 16px; background: #0f1117; padding: 0 8px; font-size: 0.7rem; color: #f59e0b; font-weight: bold; }
+
+  .vpc { border: 2px solid #6366f1; border-radius: 12px; padding: 12px; position: relative; }
+  .vpc-label { position: absolute; top: -11px; left: 16px; background: #0f1117; padding: 0 8px; font-size: 0.7rem; color: #6366f1; font-weight: bold; }
+
+  .iam-row { display: flex; gap: 8px; margin-bottom: 10px; justify-content: center; flex-wrap: wrap; }
+  .iam-box { background: #1c1917; border: 1.5px solid #d97706; border-radius: 8px; padding: 6px 12px; font-size: 0.65rem; text-align: center; }
+  .iam-box .iam-title { font-weight: bold; color: #fbbf24; }
+  .iam-box .iam-sub { color: #92400e; font-size: 0.58rem; margin-top: 2px; }
+
+  .alb-row { display: flex; justify-content: center; margin-bottom: 4px; }
+  .alb-box { background: #1a2e1a; border: 2px solid #22c55e; border-radius: 10px; padding: 8px 20px; font-size: 0.72rem; text-align: center; width: 100%; max-width: 680px; }
+  .alb-box .alb-title { font-weight: bold; color: #86efac; font-size: 0.8rem; }
+  .alb-box .alb-sub { color: #4ade80; font-size: 0.62rem; margin-top: 3px; }
+  .alb-box .alb-tags { display: flex; gap: 6px; justify-content: center; margin-top: 5px; flex-wrap: wrap; }
+  .alb-tag { background: #14532d; border-radius: 4px; padding: 2px 7px; font-size: 0.58rem; color: #86efac; }
+
+  .cp-plane { border: 2px solid #f59e0b; border-radius: 10px; padding: 10px; margin-bottom: 10px; position: relative; background: #1a1a0a; }
+  .cp-plane-label { position: absolute; top: -11px; left: 16px; background: #0f1117; padding: 0 8px; font-size: 0.7rem; color: #f59e0b; font-weight: bold; }
+  .cp-components { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .cp-box { background: #292910; border: 1.5px solid #ca8a04; border-radius: 6px; padding: 5px 10px; font-size: 0.62rem; text-align: center; }
+  .cp-box .cp-name { font-weight: bold; color: #fde68a; }
+  .cp-box .cp-sub { color: #92400e; font-size: 0.55rem; }
+  .cp-managed { text-align: center; font-size: 0.58rem; color: #78716c; margin-top: 6px; font-style: italic; }
+
+  .dp-plane { border: 2px solid #0ea5e9; border-radius: 10px; padding: 10px; position: relative; background: #0a1a2a; }
+  .dp-plane-label { position: absolute; top: -11px; left: 16px; background: #0f1117; padding: 0 8px; font-size: 0.7rem; color: #0ea5e9; font-weight: bold; }
+  .dp-managed { text-align: center; font-size: 0.58rem; color: #78716c; margin-bottom: 8px; font-style: italic; }
+
+  .kube-system { background: #1e1e2e; border: 1.5px solid #7c3aed; border-radius: 8px; padding: 7px 12px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .kube-system-label { font-size: 0.65rem; color: #a78bfa; font-weight: bold; }
+  .ks-pod { background: #3b1f6b; border-radius: 4px; padding: 2px 8px; font-size: 0.58rem; color: #d8b4fe; border: 1px solid #7c3aed; }
+
+  .ingress-row { display: flex; justify-content: center; margin-bottom: 8px; }
+  .ingress-box { background: #0f2e1a; border: 1.5px solid #16a34a; border-radius: 8px; padding: 6px 16px; font-size: 0.65rem; color: #4ade80; text-align: center; }
+  .ingress-box code { font-size: 0.6rem; color: #86efac; background: #052e16; padding: 1px 5px; border-radius: 3px; }
+
+  .subnets { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .subnet { border: 1.5px solid #0ea5e9; border-radius: 10px; padding: 8px; }
+  .subnet-label { font-size: 0.62rem; color: #0ea5e9; font-weight: bold; margin-bottom: 6px; text-align: center; }
+
+  .node { background: #1e293b; border: 1.5px solid #22d3ee; border-radius: 8px; padding: 7px; margin-bottom: 6px; }
+  .node-title { font-size: 0.65rem; font-weight: bold; color: #22d3ee; margin-bottom: 4px; }
+  .node-ip { font-size: 0.58rem; color: #94a3b8; margin-bottom: 2px; }
+  .node-spec { font-size: 0.58rem; color: #64748b; margin-bottom: 5px; }
+
+  .pods-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  .pod { border-radius: 4px; padding: 2px 4px; font-size: 0.55rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pod.green { background: #14532d; color: #86efac; border: 1px solid #22c55e; }
+  .pod.blue { background: #1e3a5f; color: #93c5fd; border: 1px solid #3b82f6; }
+  .pod.purple { background: #3b1f6b; color: #d8b4fe; border: 1px solid #a855f7; }
+  .pod.orange { background: #431407; color: #fed7aa; border: 1px solid #f97316; }
+  .pod.envoy { background: #1a3a2a; color: #6ee7b7; border: 1px solid #10b981; }
+
+  .obs-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-top: 10px; }
+  .obs-box { background: #1e293b; border: 1.5px solid #8b5cf6; border-radius: 8px; padding: 7px; text-align: center; }
+  .obs-box .obs-name { font-size: 0.68rem; font-weight: bold; color: #c4b5fd; }
+  .obs-box .obs-sub { font-size: 0.58rem; color: #7c3aed; margin-top: 2px; }
+
+  .ci-cd { display: flex; justify-content: center; margin-bottom: 8px; }
+  .ci-cd-box { background: #1e293b; border: 1.5px solid #10b981; border-radius: 8px; padding: 6px 20px; font-size: 0.68rem; color: #6ee7b7; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .ci-step { background: #064e3b; border-radius: 4px; padding: 2px 7px; font-size: 0.6rem; }
+  .arrow-right { color: #10b981; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 0.65rem; color: #94a3b8; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<h1>🔭 OpenTelemetry Astronomy Shop — EKS Architecture</h1>
+<p class="subtitle">AWS ap-south-1 · EKS 1.32 · Control Plane + Data Plane · ALB Ingress · 4 × t3.small · 19 microservices</p>
+
+<!-- CI/CD -->
+<div class="ci-cd">
+  <div class="ci-cd-box">
+    <span>GitHub Actions CI/CD (product-catalog)</span>
+    <span class="ci-step">go build</span> <span class="arrow-right">→</span>
+    <span class="ci-step">golangci-lint</span> <span class="arrow-right">→</span>
+    <span class="ci-step">docker push</span> <span class="arrow-right">→</span>
+    <span class="ci-step">update k8s manifest</span>
+  </div>
+</div>
+
+<!-- Internet -->
+<div class="internet">
+  <div class="internet-box">🌐 Internet / Users &nbsp;|&nbsp; <code style="font-size:0.7rem">http://example.com</code> &nbsp;(resolved via /etc/hosts → 15.252.13.70)</div>
+</div>
+<div class="arrow-down">↓</div>
+
+<!-- AWS Region -->
+<div class="aws-region">
+  <div class="aws-region-label">☁️ AWS Region: ap-south-1</div>
+
+  <!-- IAM / OIDC -->
+  <div class="iam-row">
+    <div class="iam-box">
+      <div class="iam-title">🔐 IAM OIDC Provider</div>
+      <div class="iam-sub">cluster identity federation</div>
+    </div>
+    <div class="iam-box">
+      <div class="iam-title">📋 AWSLoadBalancerControllerIAMPolicy</div>
+      <div class="iam-sub">arn:aws:iam::527197124832:policy/...</div>
+    </div>
+    <div class="iam-box">
+      <div class="iam-title">👤 AmazonEKSLoadBalancerControllerRole</div>
+      <div class="iam-sub">IRSA — IAM Role for Service Account</div>
+    </div>
+  </div>
+
+  <!-- ALB -->
+  <div class="alb-row">
+    <div class="alb-box">
+      <div class="alb-title">⚖️ AWS Application Load Balancer (ALB)</div>
+      <div class="alb-sub">k8s-default-frontend-6e54782b3e-978089235.ap-south-1.elb.amazonaws.com</div>
+      <div class="alb-sub">IPs: 15.252.13.70 · 13.127.193.129 · 16.4.131.8 (3 AZs)</div>
+      <div class="alb-tags">
+        <span class="alb-tag">scheme: internet-facing</span>
+        <span class="alb-tag">target-type: ip</span>
+        <span class="alb-tag">ingressClassName: alb</span>
+        <span class="alb-tag">host: example.com → frontendproxy:8080</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrow-down">↓</div>
+
+  <!-- VPC -->
+  <div class="vpc">
+    <div class="vpc-label">🏗️ VPC: vpc-0aa60f80ea7ca6091</div>
+
+    <!-- EKS CONTROL PLANE -->
+    <div class="cp-plane">
+      <div class="cp-plane-label">🎛️ EKS Control Plane — AWS Managed (runs in AWS account, not your VPC)</div>
+      <div class="cp-components">
+        <div class="cp-box">
+          <div class="cp-name">API Server</div>
+          <div class="cp-sub">kubectl endpoint</div>
+        </div>
+        <div class="cp-box">
+          <div class="cp-name">etcd</div>
+          <div class="cp-sub">cluster state store</div>
+        </div>
+        <div class="cp-box">
+          <div class="cp-name">Controller Manager</div>
+          <div class="cp-sub">reconciliation loops</div>
+        </div>
+        <div class="cp-box">
+          <div class="cp-name">Scheduler</div>
+          <div class="cp-sub">pod placement</div>
+        </div>
+        <div class="cp-box">
+          <div class="cp-name">Cloud Controller</div>
+          <div class="cp-sub">AWS resource sync</div>
+        </div>
+      </div>
+      <div class="cp-managed">↑ You don't manage this — AWS runs and patches it. You only interact via kubectl.</div>
+    </div>
+
+    <div class="arrow-down">↓</div>
+    <div class="arrow-label">kubelet on each node connects to API Server</div>
+
+    <!-- EKS DATA PLANE -->
+    <div class="dp-plane">
+      <div class="dp-plane-label">🖥️ EKS Data Plane — Your Managed Node Group (runs in YOUR VPC)</div>
+      <div class="dp-managed">Node group: <strong>general</strong> · Instance type: t3.small · 4 nodes · You manage OS, scaling, upgrades</div>
+
+      <!-- kube-system pods -->
+      <div class="kube-system">
+        <span class="kube-system-label">⚙️ kube-system namespace</span>
+        <span class="ks-pod">aws-load-balancer-controller (2/2) ✅</span>
+        <span class="ks-pod">kube-proxy (DaemonSet)</span>
+        <span class="ks-pod">aws-node / VPC CNI (DaemonSet)</span>
+        <span class="ks-pod">coredns</span>
+      </div>
+
+      <!-- Ingress resource -->
+      <div class="ingress-row">
+        <div class="ingress-box">
+          📌 Ingress: <code>frontend-proxy</code> &nbsp;·&nbsp;
+          <code>kubernetes/frontendproxy/ingress.yaml</code> &nbsp;·&nbsp;
+          host: <code>example.com</code> &nbsp;→&nbsp; svc: <code>opentelemetry-demo-frontendproxy:8080</code>
+        </div>
+      </div>
+
+      <div class="arrow-down">↓</div>
+
+      <!-- Subnets + Nodes -->
+      <div class="subnets">
+
+        <div class="subnet">
+          <div class="subnet-label">📦 ap-south-1a<br/>subnet-04600052348152f30</div>
+          <div class="node">
+            <div class="node-title">🖥️ Node 1</div>
+            <div class="node-ip">ip-10-0-1-195.ap-south-1.compute.internal</div>
+            <div class="node-spec">t3.small · 2 vCPU · 2GB · kubelet + container runtime</div>
+            <div class="pods-grid">
+              <div class="pod green">frontend (Next.js)</div>
+              <div class="pod envoy">frontendproxy (Envoy)</div>
+              <div class="pod green">ad (Java)</div>
+              <div class="pod blue">otel-collector</div>
+              <div class="pod purple">kube-proxy</div>
+              <div class="pod purple">aws-node</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="subnet">
+          <div class="subnet-label">📦 ap-south-1b<br/>subnet-08f5dff43a6d61e9c</div>
+          <div class="node">
+            <div class="node-title">🖥️ Node 2</div>
+            <div class="node-ip">ip-10-0-2-53.ap-south-1.compute.internal</div>
+            <div class="node-spec">t3.small · 2 vCPU · 2GB · kubelet + container runtime</div>
+            <div class="pods-grid">
+              <div class="pod green">checkout (Go)</div>
+              <div class="pod green">cart (.NET)</div>
+              <div class="pod green">payment (Node.js)</div>
+              <div class="pod green">currency (C++)</div>
+              <div class="pod green">email (Ruby)</div>
+              <div class="pod purple">kube-proxy</div>
+            </div>
+          </div>
+          <div class="node">
+            <div class="node-title">🖥️ Node 3</div>
+            <div class="node-ip">ip-10-0-2-64.ap-south-1.compute.internal</div>
+            <div class="node-spec">t3.small · 2 vCPU · 2GB · kubelet + container runtime</div>
+            <div class="pods-grid">
+              <div class="pod green">product-catalog (Go)</div>
+              <div class="pod green">recommendation (Py)</div>
+              <div class="pod green">shipping (Rust)</div>
+              <div class="pod green">quote (PHP)</div>
+              <div class="pod green">image-provider</div>
+              <div class="pod purple">aws-node</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="subnet">
+          <div class="subnet-label">📦 ap-south-1c<br/>subnet-041aaa0719744be56</div>
+          <div class="node">
+            <div class="node-title">🖥️ Node 4</div>
+            <div class="node-ip">ip-10-0-3-87.ap-south-1.compute.internal</div>
+            <div class="node-spec">t3.small · 2 vCPU · 2GB · kubelet + container runtime</div>
+            <div class="pods-grid">
+              <div class="pod orange">kafka</div>
+              <div class="pod green">accounting (.NET)</div>
+              <div class="pod green">fraud-detect (Kotlin)</div>
+              <div class="pod green">valkey (Redis)</div>
+              <div class="pod green">flagd</div>
+              <div class="pod blue">load-generator</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Observability -->
+      <div style="margin-top:12px; border: 1.5px dashed #7c3aed; border-radius:10px; padding:8px; position:relative;">
+        <div style="position:absolute;top:-10px;left:12px;background:#0f1117;padding:0 6px;font-size:0.68rem;color:#a78bfa;font-weight:bold;">📊 Observability Stack</div>
+        <div class="obs-row">
+          <div class="obs-box"><div class="obs-name">🔍 Jaeger</div><div class="obs-sub">Traces · /jaeger</div></div>
+          <div class="obs-box"><div class="obs-name">📈 Grafana</div><div class="obs-sub">Dashboards · /grafana</div></div>
+          <div class="obs-box"><div class="obs-name">📉 Prometheus</div><div class="obs-sub">Metrics · :9090</div></div>
+          <div class="obs-box"><div class="obs-name">🔎 OpenSearch</div><div class="obs-sub">Logs · v3.x</div></div>
+        </div>
+        <div style="text-align:center;font-size:0.6rem;color:#6d28d9;margin-top:6px;">
+          All services → OTel Collector (:4317 gRPC / :4318 HTTP) → Jaeger + Prometheus + OpenSearch
+        </div>
+      </div>
+
+    </div><!-- end data plane -->
+
+  </div><!-- end vpc -->
+</div><!-- end aws region -->
+
+<!-- Traffic flow -->
+<div style="background:#1e293b;border:1.5px solid #334155;border-radius:10px;padding:10px;margin-top:10px;">
+  <div style="font-size:0.68rem;font-weight:bold;color:#94a3b8;margin-bottom:8px;text-align:center;">🔀 Full Traffic Flow</div>
+  <div style="display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;font-size:0.63rem;">
+    <span style="background:#1e3a5f;padding:3px 8px;border-radius:5px;color:#93c5fd">Browser<br/><span style="font-size:0.55rem">example.com</span></span>
+    <span style="color:#3b82f6">→</span>
+    <span style="background:#0a1a0a;padding:3px 8px;border-radius:5px;color:#a8a29e">/etc/hosts<br/><span style="font-size:0.55rem">→15.252.13.70</span></span>
+    <span style="color:#3b82f6">→</span>
+    <span style="background:#1a3a1a;padding:3px 8px;border-radius:5px;color:#86efac">AWS ALB<br/><span style="font-size:0.55rem">3 AZs</span></span>
+    <span style="color:#3b82f6">→</span>
+    <span style="background:#1a3a1a;padding:3px 8px;border-radius:5px;color:#86efac">Ingress Controller<br/><span style="font-size:0.55rem">host match</span></span>
+    <span style="color:#3b82f6">→</span>
+    <span style="background:#1a3a2a;padding:3px 8px;border-radius:5px;color:#6ee7b7">frontendproxy svc<br/><span style="font-size:0.55rem">ClusterIP</span></span>
+    <span style="color:#3b82f6">→</span>
+    <span style="background:#1a3a2a;padding:3px 8px;border-radius:5px;color:#6ee7b7">Envoy Pod<br/><span style="font-size:0.55rem">routing</span></span>
+    <span style="color:#3b82f6">→</span>
+    <span style="background:#14532d;padding:3px 8px;border-radius:5px;color:#86efac">Microservices<br/><span style="font-size:0.55rem">19 services</span></span>
+  </div>
+</div>
+
+<!-- Control vs Data plane comparison -->
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+  <div style="background:#1a1a0a;border:1.5px solid #ca8a04;border-radius:8px;padding:10px;">
+    <div style="font-size:0.7rem;font-weight:bold;color:#fde68a;margin-bottom:6px;">🎛️ Control Plane — AWS Managed</div>
+    <div style="font-size:0.62rem;color:#a16207;line-height:1.6;">
+      ✅ API Server, etcd, Scheduler, Controller Manager<br/>
+      ✅ Runs in AWS-owned infrastructure<br/>
+      ✅ Highly available by default<br/>
+      ✅ AWS patches and upgrades it<br/>
+      ✅ You pay ~$0.10/hr for the cluster<br/>
+      ❌ You cannot SSH into it
+    </div>
+  </div>
+  <div style="background:#0a1a2a;border:1.5px solid #0ea5e9;border-radius:8px;padding:10px;">
+    <div style="font-size:0.7rem;font-weight:bold;color:#38bdf8;margin-bottom:6px;">🖥️ Data Plane — You Manage</div>
+    <div style="font-size:0.62rem;color:#0369a1;line-height:1.6;">
+      ✅ EC2 worker nodes (t3.small × 4)<br/>
+      ✅ Runs in YOUR VPC and account<br/>
+      ✅ You control instance type, count, OS<br/>
+      ✅ You can SSH in (if key pair configured)<br/>
+      ✅ kubelet + container runtime on each node<br/>
+      ⚠️ You are responsible for upgrades
+    </div>
+  </div>
+</div>
+
+<!-- Legend -->
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#22c55e"></div> Business Service</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#10b981"></div> Envoy Proxy</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#3b82f6"></div> Infrastructure</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#a855f7"></div> K8s System Pod</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f97316"></div> Kafka</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div> Control Plane boundary</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#0ea5e9"></div> Data Plane boundary</div>
+</div>
+
+<div style="text-align:center;margin-top:10px;font-size:0.6rem;color:#334155;">
+  Node Group: general · IAM OIDC: ✅ · ALB Controller: ✅ (Helm) · SA: aws-load-balancer-controller · vCPU: 8/8 used
+</div>
+
+</body>
+</html>
