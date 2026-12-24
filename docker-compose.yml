@@ -824,3 +824,23 @@ services:
       timeout: 10s
       retries: 10
     logging: *logging
+
+  # KubeOpsPilot — Kubernetes ops dashboard
+  kubeopspilot:
+    build:
+      context: ./kubeopspilot
+      dockerfile: Dockerfile
+    container_name: kubeopspilot
+    ports:
+      - "9091:9091"
+    volumes:
+      # Mount kubeconfig so the container can run kubectl against your cluster
+      - ~/.kube:/root/.kube:ro
+    environment:
+      - KUBECONFIG=/root/.kube/config
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+    logging: *logging

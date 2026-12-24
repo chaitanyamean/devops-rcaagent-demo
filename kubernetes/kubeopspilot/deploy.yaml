@@ -1,0 +1,56 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubeopspilot
+  labels:
+    opentelemetry.io/name: kubeopspilot
+    app.kubernetes.io/name: kubeopspilot
+    app.kubernetes.io/component: kubeopspilot
+    app.kubernetes.io/part-of: opentelemetry-demo
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      opentelemetry.io/name: kubeopspilot
+  template:
+    metadata:
+      labels:
+        opentelemetry.io/name: kubeopspilot
+        app.kubernetes.io/name: kubeopspilot
+        app.kubernetes.io/component: kubeopspilot
+    spec:
+      serviceAccountName: kubeopspilot   # uses RBAC instead of kubeconfig file
+      containers:
+        - name: kubeopspilot
+          image: 527197124832.dkr.ecr.ap-south-1.amazonaws.com/kubeopspilot:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 9091
+              name: http
+          env:
+            # Tell the app to use in-cluster config (pod's service account token)
+            # instead of a kubeconfig file
+            - name: KUBERNETES_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          resources:
+            requests:
+              memory: 128Mi
+              cpu: 100m
+            limits:
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 9091
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 9091
+            initialDelaySeconds: 10
+            periodSeconds: 30

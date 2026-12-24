@@ -21,11 +21,94 @@ Quick reference for spinning the OpenTelemetry Astronomy Shop up and down on AWS
 
 ## End of Class — Destroy
 
+> ⚠️ **Do NOT run `terraform destroy` directly.** The AWS Load Balancer Controller and ELB controller create AWS resources (ALBs, Classic ELBs, Security Groups, EIPs) outside Terraform's state. If these are not cleaned up first, `terraform destroy` will fail with `DependencyViolation` errors on the VPC, subnets, and IGW.
+
+### Step 1 — Delete Kubernetes Ingress and LoadBalancer services
+
+```bash
+# Delete all ingresses (removes ALBs created by ALB controller)
+kubectl delete ingress --all -A
+
+# Find and delete LoadBalancer services (removes Classic ELBs)
+kubectl get svc -A | grep LoadBalancer
+kubectl delete svc <name> -n <namespace>
+```
+
+### Step 2 — Wait for AWS to release resources (~60 seconds)
+
+```bash
+# Confirm no load balancers remain in the VPC
+aws elbv2 describe-load-balancers \
+  --query 'LoadBalancers[*].[LoadBalancerArn,VpcId,State.Code]' \
+  --output table
+
+aws elb describe-load-balancers \
+  --query 'LoadBalancerDescriptions[*].[LoadBalancerName,VPCId]' \
+  --output table
+```
+
+Both should return empty tables before proceeding.
+
+### Step 3 — Destroy infrastructure
+
 ```bash
 terraform destroy
 ```
 
-This tears down the EKS cluster, node group, VPC, and all AWS resources. Run this to avoid charges.
+---
+
+### Manual cleanup (if `terraform destroy` still fails)
+
+Run this diagnostic to find whatever is still blocking:
+
+```bash
+# EIPs
+aws ec2 describe-addresses \
+  --filters "Name=domain,Values=vpc" \
+  --query 'Addresses[?AssociationId!=`null`].[PublicIp,AllocationId,AssociationId]' \
+  --output table
+
+# ALBs in VPC
+aws elbv2 describe-load-balancers \
+  --query 'LoadBalancers[?VpcId==`<VPC_ID>`].[LoadBalancerArn,Type,State.Code]' \
+  --output table
+
+# Classic ELBs in VPC
+aws elb describe-load-balancers \
+  --query 'LoadBalancerDescriptions[?VPCId==`<VPC_ID>`].[LoadBalancerName]' \
+  --output table
+
+# Security groups left by k8s controllers
+aws ec2 describe-security-groups \
+  --filters "Name=vpc-id,Values=<VPC_ID>" \
+  --query 'SecurityGroups[?GroupName!=`default`].[GroupId,GroupName]' \
+  --output table
+
+# ENIs still attached
+aws ec2 describe-network-interfaces \
+  --filters "Name=vpc-id,Values=<VPC_ID>" \
+  --query 'NetworkInterfaces[*].[NetworkInterfaceId,Status,Description]' \
+  --output table
+```
+
+Then delete whatever shows up:
+
+```bash
+# Delete EIPs
+aws ec2 disassociate-address --association-id <eipassoc-xxx>
+aws ec2 release-address --allocation-id <eipalloc-xxx>
+
+# Delete ALB
+aws elbv2 delete-load-balancer --load-balancer-arn <arn>
+
+# Delete Classic ELB
+aws elb delete-load-balancer --load-balancer-name <name>
+
+# Delete security groups
+aws ec2 delete-security-group --group-id <sg-xxx>
+```
+
+Then retry `terraform destroy`.
 
 ---
 

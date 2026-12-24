@@ -71,9 +71,6 @@ spec:
               value: http://$(OTEL_COLLECTOR_NAME):4317
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.name=$(OTEL_SERVICE_NAME),service.namespace=opentelemetry-demo,service.version=1.12.0
-          resources:
-            limits:
-              memory: 20Mi
           volumeMounts:
       initContainers:
         - command:
