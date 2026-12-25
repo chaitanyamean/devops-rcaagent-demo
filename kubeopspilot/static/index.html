@@ -199,10 +199,20 @@
       <button class="cmd-btn" onclick="runCmd('events')">⚡ Events</button>
       <button class="cmd-btn" onclick="runCmd('status')">🏃 Status</button>
       <button class="cmd-btn" onclick="runCmd('describe')">🔍 Describe</button>
+      <button class="cmd-btn" onclick="showRecentTraces()" style="color:var(--purple);border-color:var(--purple)">🔗 Traces</button>
       <div class="grep-row">
         <input id="grep-input" placeholder="grep pattern…" onkeydown="if(event.key==='Enter')runCmd('grep')"/>
         <button class="cmd-btn" onclick="runCmd('grep')">Grep</button>
       </div>
+      <!-- Since selector -->
+      <select id="since-select" style="padding:5px 8px; background:var(--bg3); color:var(--muted); border:1px solid var(--border); border-radius:5px; font:inherit; font-size:11px; cursor:pointer;">
+        <option value="5m">Last 5 min</option>
+        <option value="15m" selected>Last 15 min</option>
+        <option value="30m">Last 30 min</option>
+        <option value="1h">Last 1 hour</option>
+        <option value="3h">Last 3 hours</option>
+        <option value="24h">Last 24 hours</option>
+      </select>
       <button class="cmd-btn ai" onclick="analyzeOutput()">🤖 AI Analyze</button>
       <button class="cmd-btn danger" onclick="restartService()" style="margin-left:auto">♻️ Restart</button>
     </div>
@@ -292,7 +302,7 @@ async function runCmd(cmd) {
     const r = await fetch(`${API}/api/command`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ service: currentService, command: cmd, pattern, tail: 300 })
+      body: JSON.stringify({ service: currentService, command: cmd, pattern, tail: 300, since: document.getElementById('since-select').value })
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || r.statusText);
@@ -350,6 +360,10 @@ async function restartService() {
 async function analyzeOutput() {
   if (!lastOutput) { alert('Run a command first to get output to analyze'); return; }
 
+  // Extract traceIds from the output for Jaeger context
+  const traceIdMatch = lastOutput.match(/traceId=([a-f0-9]{32})/);
+  const traceId = traceIdMatch ? traceIdMatch[1] : null;
+
   setStatus('AI analyzing…', 'loading');
   try {
     const r = await fetch(`${API}/api/analyze`, {
@@ -358,7 +372,8 @@ async function analyzeOutput() {
       body: JSON.stringify({
         output: lastOutput,
         service: currentService || '',
-        context: `Output from ${currentService || 'cluster'} in K8s`
+        context: `Output from ${currentService || 'cluster'} in K8s`,
+        trace_id: traceId   // pass traceId so AI gets full distributed trace context
       })
     });
     const d = await r.json();
@@ -366,13 +381,91 @@ async function analyzeOutput() {
 
     const box = document.createElement('div');
     box.className = 'analysis-box';
-    box.textContent = d.analysis;
+    // Show what context was used
+    let badges = '';
+    if (d.trace_used) badges += `<span style="color:var(--purple);font-size:11px">🔗 Trace context used</span> `;
+    if (d.code_context?.snippets_fetched > 0)
+      badges += `<span style="color:var(--green);font-size:11px">📄 ${d.code_context.snippets_fetched} source file(s) from GitHub</span> `;
+    if (d.commits_shown > 0)
+      badges += `<span style="color:var(--yellow);font-size:11px">📝 ${d.commits_shown} recent commits</span>`;
+
+    if (badges || traceId) {
+      box.innerHTML = `<div style="margin-bottom:8px">${badges}${traceId ? `<span style="color:var(--blue);font-size:11px"> traceId=${traceId.slice(0,16)}…</span>` : ''}</div>`;
+      box.innerHTML += `<pre style="white-space:pre-wrap">${d.analysis}</pre>`;
+    } else {
+      box.textContent = d.analysis;
+    }
     document.getElementById('output-area').appendChild(box);
     box.scrollIntoView({ behavior: 'smooth' });
     setStatus('AI analysis complete', 'ok');
   } catch(e) {
     renderError(`AI Error: ${e.message}`);
     setStatus('AI Error', 'err');
+  }
+}
+
+// ── Jaeger trace functions ────────────────────────────────────────────────────
+async function showRecentTraces() {
+  if (!currentService) { alert('Select a service first'); return; }
+  setStatus('Fetching traces from Jaeger…', 'loading');
+
+  try {
+    const since = document.getElementById('since-select').value;
+    const r = await fetch(`${API}/api/jaeger/recent/${currentService}?lookback=${since}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || r.statusText);
+
+    const traces = d.traces || [];
+    if (traces.length === 0) {
+      lastOutput = `No traces found for ${currentService} in last ${since}`;
+      document.getElementById('output-area').innerHTML = `<div class="pod-block"><pre class="output-pre">${lastOutput}</pre></div>`;
+      setStatus('No traces', 'ok');
+      return;
+    }
+
+    let html = `<div class="pod-block"><div class="pod-header"><span class="pod-name">Recent Traces — ${currentService} (Jaeger: ${d.jaeger_name})</span></div>`;
+    html += `<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px">`;
+    html += `<tr style="color:var(--muted)"><th style="text-align:left;padding:4px 8px">TraceID</th><th>Services</th><th>Spans</th><th>Duration</th><th>Action</th></tr>`;
+    for (const t of traces) {
+      html += `<tr style="border-top:1px solid var(--border)">`;
+      html += `<td style="padding:4px 8px;font-family:monospace;color:var(--blue)">${t.trace_id.slice(0,16)}…</td>`;
+      html += `<td style="padding:4px 8px;color:var(--muted)">${t.services.join(', ')}</td>`;
+      html += `<td style="padding:4px 8px;text-align:center">${t.spans}</td>`;
+      html += `<td style="padding:4px 8px;text-align:right">${t.duration_ms.toFixed(0)}ms</td>`;
+      html += `<td style="padding:4px 8px"><button class="cmd-btn" style="font-size:11px;padding:2px 8px" onclick="fetchTrace('${t.trace_id}')">View</button></td>`;
+      html += `</tr>`;
+    }
+    html += `</table></div>`;
+    document.getElementById('output-area').innerHTML = html;
+    lastOutput = JSON.stringify(traces, null, 2);
+    setStatus('Done', 'ok');
+  } catch(e) {
+    renderError(e.message);
+    setStatus('Error', 'err');
+  }
+}
+
+async function fetchTrace(traceId) {
+  setStatus(`Fetching trace ${traceId.slice(0,8)}…`, 'loading');
+  try {
+    const r = await fetch(`${API}/api/jaeger/trace/${traceId}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || r.statusText);
+
+    lastOutput = d.formatted;
+    const area = document.getElementById('output-area');
+    area.innerHTML = `
+      <div class="pod-block">
+        <div class="pod-header">
+          <span class="pod-name">🔗 Trace: ${traceId.slice(0,16)}…</span>
+          <span style="color:var(--muted);font-size:11px">${d.spans} spans across: ${d.services.join(', ')}</span>
+        </div>
+        <pre class="output-pre" style="color:var(--green)">${d.formatted}</pre>
+      </div>`;
+    setStatus('Done', 'ok');
+  } catch(e) {
+    renderError(e.message);
+    setStatus('Error', 'err');
   }
 }
 
@@ -401,15 +494,33 @@ function renderResults(data) {
 
   (data.results || []).forEach(res => {
     lastOutput += (res.output || '') + '\n';
+
+    // Collect traceIds from this result for Jaeger links
+    const traceIds = res.trace_ids || [];
+
     const block = document.createElement('div');
     block.className = 'pod-block';
+
+    // Build traceId links if any were found
+    let traceLinks = '';
+    if (traceIds.length > 0) {
+      traceLinks = `<div style="padding:4px 12px;border-top:1px solid var(--border);font-size:11px">
+        🔗 Traces found: ${traceIds.map(id =>
+          `<span style="color:var(--blue);cursor:pointer;font-family:monospace"
+            onclick="fetchTrace('${id}')"
+            title="View distributed trace">${id.slice(0,16)}…</span>`
+        ).join(' ')}
+      </div>`;
+    }
+
     block.innerHTML = `
       <div class="pod-header">
         <span class="pod-name">${res.pod}</span>
         <span>· ${data.namespace || ''}</span>
         ${res.error ? `<span style="color:var(--red)">⚠ ${res.error}</span>` : ''}
       </div>
-      <pre class="output-pre">${colorize(res.output || res.error || '(no output)')}</pre>
+      <pre class="output-pre">${colorizeWithTrace(res.output || res.error || '(no output)')}</pre>
+      ${traceLinks}
     `;
     area.appendChild(block);
   });
@@ -439,6 +550,17 @@ function colorize(text) {
     .replace(/(WARN|WARNING)/g, '<span class="warn">$1</span>')
     .replace(/(Running|Ready|Healthy|✅)/g, '<span class="ok">$1</span>')
     .replace(/(CrashLoopBackOff|Error|OOMKilled|Terminating)/g, '<span class="err">$1</span>');
+}
+
+// Like colorize but also makes traceIds clickable
+function colorizeWithTrace(text) {
+  return escHtml(text)
+    .replace(/(ERROR|EXCEPTION|FATAL|PANIC|CRITICAL)/g, '<span class="err">$1</span>')
+    .replace(/(WARN|WARNING)/g, '<span class="warn">$1</span>')
+    .replace(/(Running|Ready|Healthy|✅)/g, '<span class="ok">$1</span>')
+    .replace(/(CrashLoopBackOff|OOMKilled|Terminating)/g, '<span class="err">$1</span>')
+    .replace(/traceId=([a-f0-9]{32})/g,
+      'traceId=<span style="color:var(--blue);cursor:pointer;text-decoration:underline" onclick="fetchTrace(\'$1\')" title="View trace in Jaeger">$1</span>');
 }
 
 function escHtml(s) {
