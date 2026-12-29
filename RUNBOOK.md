@@ -23,6 +23,27 @@ Quick reference for spinning the OpenTelemetry Astronomy Shop up and down on AWS
 
 > ⚠️ **Do NOT run `terraform destroy` directly.** The AWS Load Balancer Controller and ELB controller create AWS resources (ALBs, Classic ELBs, Security Groups, EIPs) outside Terraform's state. If these are not cleaned up first, `terraform destroy` will fail with `DependencyViolation` errors on the VPC, subnets, and IGW.
 
+### Automated teardown (recommended)
+
+Use the `teardown.sh` script at the repo root. It handles all steps automatically:
+
+```bash
+# Full automated teardown (prompts for confirmation before terraform destroy)
+./teardown.sh
+
+# Dry-run: see what would happen without making any changes
+./teardown.sh --dry-run
+
+# Run pre-checks and verification only, skip the terraform destroy step
+./teardown.sh --skip-tf-destroy
+```
+
+The script: deletes all Ingress resources → waits for ALB Controller finalizers → verifies no AWS load balancers remain → runs `terraform destroy` only after a clean bill of health.
+
+### Manual teardown (reference)
+
+### Manual teardown (reference)
+
 ### Step 1 — Delete Kubernetes Ingress and LoadBalancer services
 
 ```bash
